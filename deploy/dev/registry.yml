@@ -1,0 +1,30 @@
+# Distribution (registry:3) config for local development.
+# Distribution has no auth of its own: it must only be reachable by the gateway.
+version: 0.1
+log:
+  level: info
+  formatter: text
+storage:
+  filesystem:
+    rootdirectory: /var/lib/registry
+  delete:
+    enabled: true # needed for retention and GC
+  redirect:
+    disable: true # dev only; in production with S3/R2, leave redirects on so layers bypass the gateway
+  # No blob descriptor cache: GC will delete blobs outside Distribution and a cache would go stale.
+http:
+  addr: :5000
+  relativeurls: true # upload Location headers stay relative, so they work through the gateway
+  headers:
+    X-Content-Type-Options: [nosniff]
+notifications:
+  endpoints:
+    - name: gateway
+      url: http://gateway:8081/internal/events
+      headers:
+        Authorization: [Bearer dev-events-token-change-me]
+      timeout: 5s
+      threshold: 5
+      backoff: 2s
+      ignoredmediatypes:
+        - application/octet-stream # skip blob events; references come from manifests

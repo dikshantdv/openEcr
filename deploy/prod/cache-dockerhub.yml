@@ -1,0 +1,15 @@
+version: 0.1
+log:
+  level: info
+  formatter: json
+storage:
+  filesystem:
+    rootdirectory: /var/lib/registry   # cached copies can be refetched, so local disk is fine
+  delete:
+    enabled: true
+http:
+  addr: :5000
+  relativeurls: true
+proxy:
+  remoteurl: https://registry-1.docker.io
+  ttl: 168h

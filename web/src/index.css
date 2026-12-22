@@ -1,0 +1,251 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ──────────────────────────────────────────────────────────────────
+   Design primitives, plus a few registry-specific pieces at the end.
+   ────────────────────────────────────────────────────────────────── */
+:root {
+  --font-grotesk: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --sidebar-w: 240px;
+  --topbar-h: 64px;
+  --shadow-card: 0 1px 2px rgba(13, 18, 69, 0.04), 0 4px 12px rgba(13, 18, 69, 0.06);
+  --shadow-lift: 0 8px 24px rgba(13, 18, 69, 0.12);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --dur-instant: 80ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+}
+
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #0d1245;
+  background: #f5f6fa;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-grotesk { font-family: var(--font-grotesk); }
+.font-display { font-family: var(--font-display); }
+.font-mono { font-family: var(--font-mono); }
+
+.eyebrow {
+  font-family: var(--font-grotesk);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5a5f78;
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+.shadow-card { box-shadow: var(--shadow-card); }
+.shadow-lift { box-shadow: var(--shadow-lift); }
+
+/* Status badge (§5.5): dot + label on a status tint. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--font-grotesk);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.badge-success { background: #e6f4ef; color: #0f5e47; }
+.badge-warning { background: #fbf1de; color: #8a5a12; }
+.badge-danger  { background: #fbeeed; color: #a8392f; }
+.badge-info    { background: #eeeff5; color: #23295c; }
+.badge-neutral { background: #f1f2f8; color: #3a3f58; }
+
+/* Observability states (§8.2): critical is the only solid badge; outlines read as "settled". */
+.badge-critical { background: #c0443e; color: #ffffff; }
+.badge-high     { background: #fbeeed; color: #a8392f; }
+.badge-outline  { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.badge-plain::before { display: none; }
+
+/* Sharp buttons (§6.2). */
+.btn-sharp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-grotesk);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-snap), color var(--dur-fast) var(--ease-snap),
+    transform var(--dur-instant) var(--ease-snap);
+}
+.btn-sharp:active { transform: translateY(0.5px) scale(0.99); }
+.btn-sharp:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn-primary { background: #0d1245; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #161b52; }
+.btn-brick { background: #c0443e; color: #fff; }
+.btn-brick:hover:not(:disabled) { background: #a8392f; }
+.btn-secondary { background: #fff; color: #0d1245; box-shadow: inset 0 0 0 1px #e0e2ec; }
+.btn-secondary:hover:not(:disabled) { background: #f1f2f8; }
+.btn-ghost { background: transparent; color: #0d1245; padding: 0 10px; }
+.btn-ghost:hover:not(:disabled) { background: #f1f2f8; }
+.btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
+
+/* Cards (§5.1): borders over shadows. */
+.surface-card {
+  background: #ffffff;
+  border: 1px solid #e0e2ec;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.surface-card .ant-table { background: transparent; }
+.surface-card .ant-table-thead > tr > th {
+  font-family: var(--font-grotesk);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5a5f78;
+}
+.surface-card .ant-table-tbody > tr > td { border-bottom: 1px solid #ebecf3; }
+.surface-card .ant-table-tbody > tr.row-link { cursor: pointer; }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #ebecf3;
+}
+
+/* Code and commands: a navy slab, the one dark surface outside the sidebar. */
+.code-slab {
+  background: #0d1245;
+  color: #eeeff5;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  padding: 16px 18px;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+
+/* Entrance helpers (§11.3). */
+@keyframes admin-rise-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes admin-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.anim-page { animation: admin-rise-in var(--dur-slow) var(--ease-out) both; }
+.anim-fade { animation: admin-fade-in var(--dur-base) var(--ease-out) both; }
+.stagger > * { animation: admin-rise-in var(--dur-base) var(--ease-out) both; }
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+
+/* Live marker for firing counts. */
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(192, 68, 62, 0.45); }
+  70% { box-shadow: 0 0 0 7px rgba(192, 68, 62, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(192, 68, 62, 0); }
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #c0443e;
+  animation: pulse-ring 1.8s var(--ease-out) infinite;
+}
+
+.drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────────
+   Registry pieces
+   ────────────────────────────────────────────────────────────────── */
+
+/* Storage quota meter: navy fill, brick once it passes 90%. */
+.quota-track { position: relative; height: 6px; width: 120px; background: #e4e6f0; overflow: hidden; }
+.quota-fill { position: absolute; inset: 0 auto 0 0; background: #3a4078; transition: width var(--dur-slow) var(--ease-out); }
+.quota-fill.hot { background: #c0443e; }
+
+/* Severity counts: compact squares, critical solid. */
+.sev-chip {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 20px; padding: 0 6px;
+  font-family: var(--font-grotesk); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.sev-critical { background: #c0443e; color: #fff; }
+.sev-high { background: #fbeeed; color: #a8392f; }
+.sev-medium { background: #fbf1de; color: #8a5a12; }
+.sev-low { background: #f1f2f8; color: #3a3f58; }
+
+/* Settings rows: label and help on the left, the control on the right. */
+.setting-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 24px; align-items: start;
+  padding: 16px 20px; border-bottom: 1px solid #ebecf3;
+}
+.setting-row:last-child { border-bottom: 0; }
+/* Rows stack when their card is narrow (a side column), whatever the window size. */
+.surface-card { container-type: inline-size; }
+@container (max-width: 560px) { .setting-row { grid-template-columns: 1fr; gap: 10px; } }
+.setting-label { font-size: 13.5px; font-weight: 600; color: #0d1245; }
+.setting-help { margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: #5a5f78; }
+.setting-help code, .prose-muted code { font-family: var(--font-mono); font-size: 11.5px; background: #f1f2f8; padding: 1px 4px; color: #23295c; }
+
+/* Source of a settings section: environment or saved from the UI. */
+.source-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #5a5f78; }
+
+/* Inline code in tables. */
+.code-pill { font-family: var(--font-mono); font-size: 12px; background: #f1f2f8; color: #23295c; padding: 2px 6px; }
+
+/* Step list on empty states and setup guides. */
+.steps { counter-reset: step; margin: 0; padding: 0; list-style: none; }
+.steps > li { counter-increment: step; position: relative; padding-left: 34px; margin-bottom: 14px; font-size: 13px; color: #0d1245; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 0; top: -1px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+  background: #0d1245; color: #fff; font-family: var(--font-grotesk); font-size: 11px; font-weight: 700;
+}
+
+.surface-card .ant-tabs-nav { margin: 0; padding: 0 20px; }
+.row-dim td { opacity: 0.55; }

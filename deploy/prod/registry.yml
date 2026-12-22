@@ -1,0 +1,48 @@
+# Distribution config for production with S3-compatible storage (Cloudflare R2, AWS S3, MinIO).
+# Secrets come from the environment, never this file:
+#   REGISTRY_STORAGE_S3_ACCESSKEY, REGISTRY_STORAGE_S3_SECRETKEY
+#   REGISTRY_NOTIFICATIONS_ENDPOINTS_0_HEADERS_AUTHORIZATION is not supported by env, so the
+#   events token below is templated by the compose file (see docker-compose.yml).
+# The gateway reads the same file (GW_REGISTRY_CONFIG) to reach storage for garbage collection,
+# and also honours REGISTRY_STORAGE_S3_* env overrides.
+version: 0.1
+log:
+  level: info
+  formatter: json
+storage:
+  s3:
+    region: auto                                  # R2: auto; AWS: your region
+    regionendpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com   # remove for AWS S3
+    bucket: registry
+    rootdirectory: /                              # or a prefix if the bucket is shared
+    forcepathstyle: true                          # R2/MinIO
+    secure: true
+    chunksize: 10485760                           # 10 MiB multipart parts
+    multipartcopythresholdsize: 33554432
+  delete:
+    enabled: true
+  redirect:
+    disable: false   # layer GETs answer 307 to a presigned bucket URL: big downloads skip the gateway
+  # No blob descriptor cache: the gateway's GC deletes blobs outside Distribution.
+  maintenance:
+    uploadpurging:
+      enabled: true
+      age: 168h
+      interval: 24h
+      dryrun: false
+http:
+  addr: :5000
+  relativeurls: true
+  headers:
+    X-Content-Type-Options: [nosniff]
+notifications:
+  endpoints:
+    - name: gateway
+      url: http://gateway:8081/internal/events
+      headers:
+        Authorization: [Bearer ${GW_INTERNAL_TOKEN}]
+      timeout: 5s
+      threshold: 5
+      backoff: 2s
+      ignoredmediatypes:
+        - application/octet-stream

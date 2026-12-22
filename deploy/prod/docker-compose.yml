@@ -1,0 +1,85 @@
+# Production on one server: Caddy (TLS) -> gateway -> Distribution -> R2/S3.
+# docker compose --env-file .env up -d
+name: openecr
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      REGISTRY_HOST: ${REGISTRY_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [gateway]
+
+  registry:
+    image: registry:3
+    restart: unless-stopped
+    # Distribution doesn't expand ${...} in its config: render the token in at start.
+    entrypoint: ["/bin/sh", "-c", "sed \"s|\\$${GW_INTERNAL_TOKEN}|$$GW_INTERNAL_TOKEN|\" /etc/openecr/registry.yml > /etc/distribution/config.yml && exec registry serve /etc/distribution/config.yml"]
+    environment:
+      GW_INTERNAL_TOKEN: ${GW_INTERNAL_TOKEN}
+      REGISTRY_STORAGE_S3_ACCESSKEY: ${REGISTRY_STORAGE_S3_ACCESSKEY}
+      REGISTRY_STORAGE_S3_SECRETKEY: ${REGISTRY_STORAGE_S3_SECRETKEY}
+      OTEL_TRACES_EXPORTER: none
+    volumes:
+      - ./registry.yml:/etc/openecr/registry.yml:ro
+    expose: ["5000"]
+
+  cache-dockerhub:
+    image: registry:3
+    restart: unless-stopped
+    environment:
+      REGISTRY_PROXY_USERNAME: ${REGISTRY_PROXY_USERNAME:-}
+      REGISTRY_PROXY_PASSWORD: ${REGISTRY_PROXY_PASSWORD:-}
+      OTEL_TRACES_EXPORTER: none
+    volumes:
+      - ./cache-dockerhub.yml:/etc/distribution/config.yml:ro
+      - cache-dockerhub-data:/var/lib/registry
+    expose: ["5000"]
+
+  gateway:
+    image: ${GATEWAY_IMAGE:-ghcr.io/dikshantdv/openecr:latest}
+    build: { context: ../.., target: gateway }
+    restart: unless-stopped
+    depends_on: [registry]
+    environment:
+      GW_PUBLIC_URL: https://${REGISTRY_HOST}
+      GW_UPSTREAM_URL: http://registry:5000
+      GW_DB_PATH: /data/registry.db
+      GW_TOKEN_SECRET: ${GW_TOKEN_SECRET}
+      GW_INTERNAL_TOKEN: ${GW_INTERNAL_TOKEN}
+      GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD}
+      GW_REGISTRY_CONFIG: /etc/openecr/registry.yml
+      REGISTRY_STORAGE_S3_ACCESSKEY: ${REGISTRY_STORAGE_S3_ACCESSKEY}
+      REGISTRY_STORAGE_S3_SECRETKEY: ${REGISTRY_STORAGE_S3_SECRETKEY}
+      GW_PROXY_CACHES: dockerhub=http://cache-dockerhub:5000|library
+      GW_SCAN_ON_PUSH: "true"
+      GW_OIDC_ISSUER: ${GW_OIDC_ISSUER:-}
+      GW_OIDC_CLIENT_ID: ${GW_OIDC_CLIENT_ID:-}
+      GW_OIDC_CLIENT_SECRET: ${GW_OIDC_CLIENT_SECRET:-}
+      GW_OIDC_ADMIN_EMAILS: ${GW_OIDC_ADMIN_EMAILS:-}
+    volumes:
+      - gateway-data:/data          # SQLite metadata: back this up (it can be rebuilt with `reconcile`)
+      - ./registry.yml:/etc/openecr/registry.yml:ro
+    expose: ["8080", "8081"]        # 8081 (events, scanner, /metrics) must stay internal
+
+  scanner:
+    image: ${SCANNER_IMAGE:-ghcr.io/dikshantdv/openecr-scanner:latest}
+    build: { context: ../.., target: scanner }
+    restart: unless-stopped
+    depends_on: [gateway]
+    environment:
+      GW_INTERNAL_TOKEN: ${GW_INTERNAL_TOKEN}
+      GW_GATEWAY_INTERNAL_URL: http://gateway:8081
+      GW_SCANNER_REGISTRY: registry:5000
+    volumes:
+      - trivy-cache:/cache
+
+volumes:
+  caddy-data:
+  cache-dockerhub-data:
+  gateway-data:
+  trivy-cache:

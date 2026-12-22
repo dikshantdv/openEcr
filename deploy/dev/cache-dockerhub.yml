@@ -1,0 +1,20 @@
+# Pull-through cache of Docker Hub (Distribution in proxy mode). Read-only for clients;
+# it fetches from Docker Hub on a miss and keeps a copy. Reached only via the gateway
+# (project with kind=proxy, proxy_cache=dockerhub).
+version: 0.1
+log:
+  level: info
+  formatter: text
+storage:
+  filesystem:
+    rootdirectory: /var/lib/registry
+  delete:
+    enabled: true # the proxy expires cached content after proxy.ttl
+http:
+  addr: :5000
+  relativeurls: true
+proxy:
+  remoteurl: https://registry-1.docker.io
+  ttl: 168h
+  # Docker Hub credentials raise the anonymous pull limit; set via env:
+  # REGISTRY_PROXY_USERNAME / REGISTRY_PROXY_PASSWORD

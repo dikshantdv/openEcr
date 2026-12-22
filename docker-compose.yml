@@ -1,0 +1,63 @@
+# Local development stack, not for production (see deploy/prod). UI and registry on http://localhost:5050 (login admin / see GW_ADMIN_PASSWORD).
+# Distribution, the Docker Hub cache and the scanner are on the internal network only.
+name: openecr
+
+x-internal-token: &internal-token dev-events-token-change-me # must match deploy/dev/registry.yml
+
+services:
+  registry:
+    image: registry:3
+    restart: unless-stopped
+    volumes:
+      - ./deploy/dev/registry.yml:/etc/distribution/config.yml:ro
+      - registry-data:/var/lib/registry
+    expose: ["5000"]
+
+  cache-dockerhub:
+    image: registry:3
+    restart: unless-stopped
+    volumes:
+      - ./deploy/dev/cache-dockerhub.yml:/etc/distribution/config.yml:ro
+      - cache-dockerhub-data:/var/lib/registry
+    expose: ["5000"]
+
+  gateway:
+    build: { context: ., target: gateway }
+    restart: unless-stopped
+    depends_on: [registry, cache-dockerhub]
+    # Root only because the dev filesystem storage is written by Distribution as root and the
+    # gateway's garbage collector deletes from it. With S3/R2 (deploy/prod) it runs as nonroot.
+    user: "0:0"
+    environment:
+      GW_PUBLIC_URL: http://localhost:5050
+      GW_UPSTREAM_URL: http://registry:5000
+      GW_DB_PATH: /data/registry.db
+      GW_TOKEN_SECRET: ${GW_TOKEN_SECRET:-dev-only-token-secret-0123456789abcdef}
+      GW_INTERNAL_TOKEN: *internal-token
+      GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:-dev-admin-password}
+      GW_REGISTRY_CONFIG: /etc/distribution/config.yml
+      GW_PROXY_CACHES: dockerhub=http://cache-dockerhub:5000|library
+      GW_SCAN_ON_PUSH: "true"
+    ports:
+      - "127.0.0.1:5050:8080" # localhost only: the default password is public. 5000 is taken by AirPlay Receiver on macOS
+    volumes:
+      - gateway-data:/data
+      - ./deploy/dev/registry.yml:/etc/distribution/config.yml:ro
+      - registry-data:/var/lib/registry
+
+  scanner:
+    build: { context: ., target: scanner }
+    restart: unless-stopped
+    depends_on: [gateway]
+    environment:
+      GW_INTERNAL_TOKEN: *internal-token
+      GW_GATEWAY_INTERNAL_URL: http://gateway:8081
+      GW_SCANNER_REGISTRY: registry:5000
+    volumes:
+      - trivy-cache:/cache
+
+volumes:
+  registry-data:
+  cache-dockerhub-data:
+  gateway-data:
+  trivy-cache:

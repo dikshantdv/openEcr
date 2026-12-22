@@ -1,0 +1,14 @@
+# TLS in front of the gateway. Caddy gets and renews the certificate automatically.
+{$REGISTRY_HOST} {
+	encode zstd gzip
+	reverse_proxy gateway:8080 {
+		flush_interval -1          # stream layer uploads/downloads
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+	request_body {
+		max_size 20GB
+	}
+}
