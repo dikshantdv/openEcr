@@ -17,12 +17,12 @@
     "antd": "^5.29.3",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
-    "react": "^18.3.1",
+    "react": "^19.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@types/react": "^18.3.32",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.7.1",
