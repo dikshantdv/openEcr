@@ -1,0 +1,112 @@
+# openEcr on one machine, from the published images. Images are stored on local disk.
+# Needs Docker Compose 2.23.1+ and a .env file with the three secrets (see README, Quick start).
+# It listens on localhost only. For a server with a domain and HTTPS, use deploy/prod.
+name: openecr
+
+services:
+  gateway:
+    image: ghcr.io/dikshantdv/openecr:${OPENECR_VERSION:-0.1}
+    restart: unless-stopped
+    depends_on: [registry, cache-dockerhub]
+    # Root because garbage collection deletes files that the registry container wrote as root.
+    user: "0:0"
+    environment:
+      GW_PUBLIC_URL: http://localhost:${OPENECR_PORT:-5050}
+      GW_UPSTREAM_URL: http://registry:5000
+      GW_DB_PATH: /data/registry.db
+      GW_TOKEN_SECRET: ${GW_TOKEN_SECRET:?set it in .env}
+      GW_INTERNAL_TOKEN: ${GW_INTERNAL_TOKEN:?set it in .env}
+      GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?set it in .env}
+      GW_REGISTRY_CONFIG: /etc/distribution/config.yml
+      GW_PROXY_CACHES: dockerhub=http://cache-dockerhub:5000|library
+      GW_SCAN_ON_PUSH: "true"
+    ports:
+      - "127.0.0.1:${OPENECR_PORT:-5050}:8080"
+    configs:
+      - source: registry
+        target: /etc/distribution/config.yml
+    volumes:
+      - gateway-data:/data # users, projects and settings: back this up
+      - registry-data:/var/lib/registry
+
+  scanner:
+    image: ghcr.io/dikshantdv/openecr-scanner:${OPENECR_VERSION:-0.1}
+    restart: unless-stopped
+    depends_on: [gateway]
+    environment:
+      GW_INTERNAL_TOKEN: ${GW_INTERNAL_TOKEN:?set it in .env}
+      GW_GATEWAY_INTERNAL_URL: http://gateway:8081
+      GW_SCANNER_REGISTRY: registry:5000
+    volumes:
+      - trivy-cache:/cache
+
+  # The registry and the cache have no login of their own, so they are never published.
+  registry:
+    image: registry:3
+    restart: unless-stopped
+    environment:
+      OTEL_TRACES_EXPORTER: none
+    configs:
+      - source: registry
+        target: /etc/distribution/config.yml
+    volumes:
+      - registry-data:/var/lib/registry
+
+  cache-dockerhub:
+    image: registry:3
+    restart: unless-stopped
+    environment:
+      OTEL_TRACES_EXPORTER: none
+    configs:
+      - source: cache-dockerhub
+        target: /etc/distribution/config.yml
+    volumes:
+      - cache-dockerhub-data:/var/lib/registry
+
+configs:
+  registry:
+    content: |
+      version: 0.1
+      storage:
+        filesystem:
+          rootdirectory: /var/lib/registry
+        delete:
+          enabled: true
+        redirect:
+          disable: true
+      http:
+        addr: :5000
+        relativeurls: true
+        headers:
+          X-Content-Type-Options: [nosniff]
+      notifications:
+        endpoints:
+          - name: gateway
+            url: http://gateway:8081/internal/events
+            headers:
+              Authorization: [Bearer ${GW_INTERNAL_TOKEN}]
+            timeout: 5s
+            threshold: 5
+            backoff: 2s
+            ignoredmediatypes:
+              - application/octet-stream
+  cache-dockerhub:
+    content: |
+      version: 0.1
+      storage:
+        filesystem:
+          rootdirectory: /var/lib/registry
+        delete:
+          enabled: true
+      http:
+        addr: :5000
+        relativeurls: true
+      proxy:
+        remoteurl: https://registry-1.docker.io
+        ttl: 168h
+
+volumes:
+  gateway-data:
+  registry-data:
+  cache-dockerhub-data:
+  trivy-cache:

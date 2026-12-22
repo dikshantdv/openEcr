@@ -41,7 +41,7 @@ services:
     expose: ["5000"]
 
   gateway:
-    image: ${GATEWAY_IMAGE:-ghcr.io/dikshantdv/openecr:latest}
+    image: ${GATEWAY_IMAGE:-ghcr.io/dikshantdv/openecr:0.1}
     build: { context: ../.., target: gateway }
     restart: unless-stopped
     depends_on: [registry]
@@ -67,7 +67,7 @@ services:
     expose: ["8080", "8081"]        # 8081 (events, scanner, /metrics) must stay internal
 
   scanner:
-    image: ${SCANNER_IMAGE:-ghcr.io/dikshantdv/openecr-scanner:latest}
+    image: ${SCANNER_IMAGE:-ghcr.io/dikshantdv/openecr-scanner:0.1}
     build: { context: ../.., target: scanner }
     restart: unless-stopped
     depends_on: [gateway]

@@ -46,18 +46,43 @@ about 80 MiB. Trivy uses more while a scan is running.
 
 Not included: replication. Use `skopeo sync` or `regsync` for that.
 
-## Run locally
+## Quick start
 
-Needs Docker with Compose. Go 1.27+ and Node 22 are needed only to build outside Docker.
+Runs openEcr on one machine from the published images (amd64 and arm64). You need Docker with
+Compose 2.23.1 or newer. There is nothing to clone or build:
 
 ```bash
-git clone https://github.com/dikshantdv/openEcr.git && cd openEcr
-make up            # gateway + Distribution + Docker Hub cache + Trivy scanner
-open http://localhost:5050      # sign in as admin / dev-admin-password
+mkdir openecr && cd openecr
+curl -fsSLO https://raw.githubusercontent.com/dikshantdv/openEcr/main/deploy/quickstart/docker-compose.yml
+
+# generate the secrets once and keep this file
+cat > .env <<EOF
+GW_TOKEN_SECRET=$(openssl rand -hex 32)
+GW_INTERNAL_TOKEN=$(openssl rand -hex 24)
+GW_ADMIN_PASSWORD=$(openssl rand -hex 12)
+EOF
+chmod 600 .env
+
+docker compose up -d
+grep GW_ADMIN_PASSWORD .env      # your admin password
 ```
 
-The admin password comes from `GW_ADMIN_PASSWORD`, which `docker-compose.yml` sets for dev. The
-admin user is created only when the database has no users.
+Open <http://localhost:5050> and sign in as `admin`. The password in `.env` is only used to create
+that first user, so changing it there later has no effect.
+
+| Image | What it is |
+|---|---|
+| `ghcr.io/dikshantdv/openecr` | Gateway: registry endpoint, API and web UI |
+| `ghcr.io/dikshantdv/openecr-scanner` | Vulnerability scan worker (Trivy) |
+
+Tags are the full version (`0.1.0`), the minor version (`0.1`, which gets fixes) and `latest`. The
+quick start uses `0.1`. To pick another version or port, set `OPENECR_VERSION` or `OPENECR_PORT` in
+`.env`. To update, run `docker compose pull && docker compose up -d`.
+
+The quick start listens on localhost only. To use openEcr from other machines, follow
+[Production](#production-one-server-r2s3), which adds a domain and HTTPS.
+
+## Push and pull images
 
 Create a project and a robot, either in the UI or from the CLI:
 
@@ -118,15 +143,14 @@ For each repository, the policy with the lowest id that matches is applied.
 layer redirects, a Docker Hub cache, the gateway and the scanner:
 
 ```bash
-cd deploy/prod
+git clone https://github.com/dikshantdv/openEcr.git && cd openEcr/deploy/prod
 cp .env.example .env && chmod 600 .env    # fill in host, secrets, bucket keys
 # edit registry.yml: bucket, regionendpoint (R2: https://<account>.r2.cloudflarestorage.com)
-docker compose up -d --build
+docker compose up -d --no-build
 ```
 
-Each release also publishes `ghcr.io/dikshantdv/openecr` and `ghcr.io/dikshantdv/openecr-scanner`
-for amd64 and arm64. To use them, set `GATEWAY_IMAGE` and `SCANNER_IMAGE` in `.env` to a release
-tag and leave out `--build`.
+This uses the published images. To pin a version, set `GATEWAY_IMAGE` and `SCANNER_IMAGE` in `.env`.
+To build from source instead, use `--build` in place of `--no-build`.
 
 - With `redirect.disable: false`, layer downloads go straight to the bucket via presigned URLs,
   so the server only proxies manifests and uploads.
@@ -185,6 +209,16 @@ The scanner (`openecr scanner`, image target `scanner`) reads `GW_INTERNAL_TOKEN
   single-platform images.
 
 ## Development
+
+To run openEcr from source you need Docker with Compose. Go 1.27+ and Node 22 are needed only to
+build or test outside Docker.
+
+```bash
+git clone https://github.com/dikshantdv/openEcr.git && cd openEcr
+make up            # builds and starts everything on http://localhost:5050
+```
+
+Sign in as `admin` / `dev-admin-password`. This setup is for development only.
 
 ```bash
 make test          # Go tests (store, gateway policies, retention planner, GC on real storage, cosign, API)
