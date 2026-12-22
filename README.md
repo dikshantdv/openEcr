@@ -3,13 +3,34 @@
 [![CI](https://github.com/dikshantdv/openEcr/actions/workflows/ci.yml/badge.svg)](https://github.com/dikshantdv/openEcr/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-> **Alpha.** Tested locally on disk storage. Not yet tested against a live R2/S3 bucket or a real
-> SSO provider. Garbage collection deletes files from your storage, so don't keep your only copy
-> of an image here yet. See [Limits](#limits).
+> **Alpha.** Tested locally on disk and on an S3-compatible server. Not yet tested against live
+> Cloudflare R2, AWS S3 or a real SSO provider. Garbage collection deletes files from your storage,
+> so don't keep your only copy of an image here yet. See [Limits](#limits).
 
-A lightweight, self-hosted container registry with Harbor's main features at a fraction of the
-memory. The storage engine is [Distribution](https://github.com/distribution/distribution)
-(`registry:3`), run unmodified. Everything else is one Go binary, the gateway, in front of it.
+openEcr is a private container registry you run on your own server, for teams who want the main
+features of [Harbor](https://goharbor.io) without running something that size. It gives you projects,
+users and roles, robot accounts, retention, garbage collection, vulnerability scanning and a web UI,
+and it stores images on local disk, Cloudflare R2 or S3.
+
+## Why openEcr instead of Harbor?
+
+| | openEcr | Harbor |
+|---|---|---|
+| Memory | About 100 MiB, or 260 MiB with the vulnerability scanner (measured) | 4 GB minimum, 8 GB recommended ([requirements](https://goharbor.io/docs/main/install-config/installation-prereqs/)) |
+| Database | SQLite, one file to back up | PostgreSQL and Redis |
+| Parts to run | Gateway and registry; the scanner and Docker Hub cache are optional | Several services: core, portal, job service, registry, database, Redis, proxy |
+
+The memory figures aren't a like-for-like benchmark: ours was measured on a small test
+setup after light use, Harbor's is the server size its docs ask for. Expect more under load and while
+Trivy is scanning.
+
+**Choose Harbor instead** if you need replication, LDAP/AD, high availability or a mature project with
+a large community. openEcr is alpha and runs as a single gateway.
+
+## How it works
+
+The storage engine is [Distribution](https://github.com/distribution/distribution) (`registry:3`),
+run unmodified. Everything else is one Go binary, the gateway, in front of it.
 
 ```
 docker / k3s / CI ──► Caddy (TLS) ──► gateway :8080 ──► Distribution ──► R2 / S3 / disk
@@ -19,9 +40,6 @@ docker / k3s / CI ──► Caddy (TLS) ──► gateway :8080 ──► Distri
                           scanner ───────┘  └──► SQLite (users, projects, tags, scans, audit…)
                           (Trivy)
 ```
-
-Idle memory for the whole dev stack (gateway, registry, Docker Hub cache, scanner) is
-about 80 MiB. Trivy uses more while a scan is running.
 
 ![Overview page](docs/overview.png)
 
@@ -104,6 +122,69 @@ cache, or `project create --name hub --proxy-cache dockerhub`):
 docker pull localhost:5050/hub/redis:7          # fetched from Docker Hub once, then cached
 ```
 
+## Store images in R2 or S3
+
+The quick start stores images on local disk. To use a bucket, change the storage settings and pass in
+the bucket's keys; setting the keys alone doesn't switch storage.
+[Production](#production-one-server-r2s3) is already set up for a bucket and only needs your values.
+
+> Tested with a local S3-compatible server, not yet with live R2 or AWS S3. Try a push, a
+> pull and a garbage collection dry run
+> (`docker compose exec gateway /openecr gc --dry-run`) before you rely on it.
+
+1. Create a private bucket and an access key that can read, write, list and delete objects in that
+   bucket only. On R2, that is an API token with **Object Read & Write**.
+
+2. Add the keys to `.env`:
+
+   ```bash
+   REGISTRY_STORAGE_S3_ACCESSKEY=...
+   REGISTRY_STORAGE_S3_SECRETKEY=...
+   ```
+
+3. In `docker-compose.yml`, pass them to both the `gateway` and `registry` services. The gateway needs
+   them for garbage collection:
+
+   ```yaml
+   environment:
+     REGISTRY_STORAGE_S3_ACCESSKEY: ${REGISTRY_STORAGE_S3_ACCESSKEY}
+     REGISTRY_STORAGE_S3_SECRETKEY: ${REGISTRY_STORAGE_S3_SECRETKEY}
+   ```
+
+4. In the `registry` config at the bottom of the same file, replace the whole `storage` section. Leave
+   `cache-dockerhub` on disk:
+
+   ```yaml
+   storage:
+     s3:
+       region: auto                # R2: auto; AWS: your region
+       regionendpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com   # remove for AWS
+       bucket: my-bucket
+       rootdirectory: /            # or a prefix if the bucket is shared
+       forcepathstyle: true        # R2 and MinIO; false for AWS
+       secure: true
+       chunksize: 10485760
+       multipartcopythresholdsize: 33554432
+     delete:
+       enabled: true
+     redirect:
+       disable: false              # layers download straight from the bucket
+   ```
+
+5. Run `docker compose up -d`.
+
+**Other S3-compatible storage** (MinIO and others) works if it supports multipart uploads,
+`ListMultipartUploads`, `CopyObject` and `UploadPartCopy`. Some smaller S3 gateways lack these, and
+pushes then fail or store empty files.
+
+**On Coolify**, every environment variable is passed to every container, and the `REGISTRY_STORAGE_S3_*`
+names stop the Docker Hub cache from starting. Save the keys under other names, such as
+`OPENECR_S3_ACCESS_KEY`, and map them in the `environment` of `gateway` and `registry` only.
+
+If your setup keeps separate config files for the gateway and the registry, both must have the same
+`storage` section. Images already on disk are not moved: push them again, or copy them with a tool
+such as `skopeo`.
+
 ## Garbage collection without downtime
 
 Distribution's own `garbage-collect` needs the registry read-only. Here GC runs while pushes
@@ -152,6 +233,7 @@ docker compose up -d --no-build
 This uses the published images. To pin a version, set `GATEWAY_IMAGE` and `SCANNER_IMAGE` in `.env`.
 To build from source instead, use `--build` in place of `--no-build`.
 
+- The storage settings are explained in [Store images in R2 or S3](#store-images-in-r2-or-s3).
 - With `redirect.disable: false`, layer downloads go straight to the bucket via presigned URLs,
   so the server only proxies manifests and uploads.
 - Back up the `gateway-data` volume, which holds the SQLite database. If it is lost, `reconcile`
@@ -178,6 +260,7 @@ environment values. Only the wiring (URLs, secrets, database, Distribution confi
 | `GW_INTERNAL_TOKEN` | required | ≥16 chars; Distribution notifications and the scanner use it |
 | `GW_ADMIN_PASSWORD` | | Creates `admin` on first start |
 | `GW_REGISTRY_CONFIG` | | Distribution's config file, so GC and reconcile can reach storage. Needed unless `GW_GC_INTERVAL=0` |
+| `REGISTRY_STORAGE_S3_ACCESSKEY` / `_SECRETKEY` | | Bucket keys, set on both the gateway and Distribution. See [Store images in R2 or S3](#store-images-in-r2-or-s3) |
 | `GW_GC_INTERVAL` / `GW_GC_SAFETY_WINDOW` / `GW_GC_GRACE` | `24h` / `2h` / `2m` | Starting values; UI: Garbage collection |
 | `GW_RETENTION_INTERVAL` | `24h` | `0` disables scheduled retention |
 | `GW_SCAN_ON_PUSH` | `false` | Queue a Trivy scan for every pushed image |
@@ -199,7 +282,9 @@ The scanner (`openecr scanner`, image target `scanner`) reads `GW_INTERNAL_TOKEN
   find the image to sign. A node that already has the image cached can keep running it.
 - **Quotas** are checked when a manifest is pushed. Layers are uploaded before that, so an
   over-quota push leaves orphan layers, which GC removes later.
-- **R2/S3** storage has not been tested against a live bucket yet, including garbage collection.
+- **R2/S3:** push, pull, retention and garbage collection were tested on a local S3-compatible server
+  (SeaweedFS) with redirects off. Live R2 and AWS S3, and downloads redirected to the bucket, are not
+  tested yet.
 - **SSO offboarding:** removing someone at the identity provider doesn't end their session or
   revoke their CLI secret. Disable the user in openEcr as well.
 - **OIDC** has been tested with unit tests and configuration only, not against a live identity
@@ -233,4 +318,5 @@ vulnerability.
 ## License
 
 [Apache-2.0](LICENSE). Third-party licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
-openEcr is an independent project and is not affiliated with Amazon Web Services.
+openEcr is an independent project and is not affiliated with Amazon Web Services or
+the Harbor project.
