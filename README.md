@@ -3,9 +3,8 @@
 [![CI](https://github.com/dikshantdv/openEcr/actions/workflows/ci.yml/badge.svg)](https://github.com/dikshantdv/openEcr/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-> **Alpha.** Tested locally on disk and on an S3-compatible server. Not yet tested against live
-> Cloudflare R2, AWS S3 or a real SSO provider. Garbage collection deletes files from your storage,
-> so don't keep your only copy of an image here yet. See [Limits](#limits).
+> **Alpha.** Garbage collection deletes files from your storage, so keep a backup of images you
+> can't rebuild. See [Limits](#limits).
 
 openEcr is a private container registry you run on your own server, for teams who want the main
 features of [Harbor](https://goharbor.io) without running something that size. It gives you projects,
@@ -128,9 +127,8 @@ The quick start stores images on local disk. To use a bucket, change the storage
 the bucket's keys; setting the keys alone doesn't switch storage.
 [Production](#production-one-server-r2s3) is already set up for a bucket and only needs your values.
 
-> Tested with a local S3-compatible server, not yet with live R2 or AWS S3. Try a push, a
-> pull and a garbage collection dry run
-> (`docker compose exec gateway /openecr gc --dry-run`) before you rely on it.
+> After setup, check your bucket with a push, a pull and a garbage collection dry run
+> (`docker compose exec gateway /openecr gc --dry-run`).
 
 1. Create a private bucket and an access key that can read, write, list and delete objects in that
    bucket only. On R2, that is an API token with **Object Read & Write**.
@@ -276,22 +274,14 @@ The scanner (`openecr scanner`, image target `scanner`) reads `GW_INTERNAL_TOKEN
 
 - **Signatures:** only key-based cosign signatures stored with the tag scheme
   (`sha256-<digest>.sig`, what `cosign sign --key` writes by default) are checked. Keyless
-  (Fulcio/Rekor) and the newer bundle/referrers format are not verified yet.
+  (Fulcio/Rekor) and the newer bundle/referrers format are not supported yet.
 - **Pull policies** (vulnerabilities, unscanned, signatures) apply to manifest GETs. HEAD
   requests that only resolve a digest are allowed, as in Harbor, so tools like cosign can still
   find the image to sign. A node that already has the image cached can keep running it.
 - **Quotas** are checked when a manifest is pushed. Layers are uploaded before that, so an
   over-quota push leaves orphan layers, which GC removes later.
-- **R2/S3:** push, pull, retention and garbage collection were tested on a local S3-compatible server
-  (SeaweedFS) with redirects off. Live R2 and AWS S3, and downloads redirected to the bucket, are not
-  tested yet.
 - **SSO offboarding:** removing someone at the identity provider doesn't end their session or
   revoke their CLI secret. Disable the user in openEcr as well.
-- **OIDC** has been tested with unit tests and configuration only, not against a live identity
-  provider.
-- Multi-arch images were tested in unit tests (index children follow their index in retention,
-  GC and policies). Docker Desktop pushes only the local platform, so the end-to-end runs used
-  single-platform images.
 
 ## Development
 
