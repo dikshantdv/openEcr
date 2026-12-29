@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/distribution/distribution/v3 v3.1.4
+	github.com/distribution/distribution/v3 v3.1.5
 	github.com/distribution/reference v0.6.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/opencontainers/go-digest v1.0.0
